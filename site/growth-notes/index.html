@@ -1,7 +1,14 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>期末成长手记 · 幼儿园评语生成器</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>期末成长手记 · 幼儿园评语生成器</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script><script defer src="roster.js"></script></head>
 <body><header><b>成长手记</b> <span>幼儿园期末评语</span></header>
 <main><div class="cover"><div><h1>期末成长手记</h1><p>幼儿园学生评语生成器</p></div><div class="blocks" aria-hidden="true"><i></i><i></i><i></i></div></div>
+<details class="roster"><summary>班级名册与导出</summary>
+<p>每行输入一个名字。加入名册后，观察记录与寄语会保存在当前浏览器。</p>
+<label>幼儿名单<textarea id="names" rows="2" placeholder="小满&#10;朵朵"></textarea></label>
+<button id="importNames">加入名册</button>
+<label>当前记录<select id="record"></select></label>
+<button id="exportNotes">导出已写寄语（TXT）</button> <button id="removeRecord">移除当前记录</button>
+<span id="rosterStatus" role="status"></span></details>
 <div class="desk"><form><h2>观察记录</h2>
 <div class="row"><label>孩子的称呼<input id="child" maxlength="30" placeholder="如，小满"></label><label>写给<select id="reader"><option>孩子</option><option>家长</option></select></label></div>
 <label>记得最清楚的一幕<textarea id="moment" rows="3" placeholder="搭桥时桥面总是倒下，小满把两边的积木挪近了一点。"></textarea></label>

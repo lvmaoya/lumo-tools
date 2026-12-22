@@ -38,7 +38,7 @@ function sentence(value) {
 document.querySelector('form').onsubmit = event => {
   event.preventDefault();
   const detail = byId('moment').value.trim();
-  const selected = Array.from(document.querySelectorAll(':checked'), box => box.value);
+  const selected = Array.from(byId('choices').querySelectorAll('input:checked'), box => box.value);
   const change = byId('change').value.trim();
   if (!detail && !selected.length && !change) {
     byId('feedback').textContent = '请写下一幕观察，或勾选一项行为。';
@@ -58,7 +58,7 @@ document.querySelector('form').onsubmit = event => {
   if (goal) paragraphs.push(sentence((family ? '接下来，我们想陪' + subject + '一起试试：' : '下学期，老师想和你一起试试：') + goal));
   else paragraphs.push(family ? '也想听听孩子在家里常提起哪件事，开学时我们再聊聊。' : '等开学见面时，也给老师讲讲你假期里最喜欢的一件事吧！');
   result.value = paragraphs.join('\n\n');
-  sync();
+  result.dispatchEvent(new Event('input', {bubbles:true}));
   byId('feedback').textContent = '已写好，可以继续修改。';
   if (matchMedia('(max-width:720px)').matches) result.scrollIntoView({block:'center'});
 };
