@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+stage=$(mktemp -d)
+trap 'rm -r -- "$stage"' EXIT
+curl -fsSL --retry 2 --max-time 40 https://lvmaoya.github.io/lumo-tools/release.tgz -o "$stage/release.tgz"
+cd "$stage"
+mkdir site
+tar -xzf release.tgz -C site
+test -s site/index.html
+container=lvmaoya-blog-caddy-1
+digest=$(sha256sum release.tgz | cut -d' ' -f1)
+target="/data/lumo-releases/$digest"
+docker exec "$container" test -f "$target/index.html" || {
+    docker exec "$container" mkdir -p "$target.tmp"
+    docker cp site/. "$container:$target.tmp/"
+    docker exec "$container" mv "$target.tmp" "$target"
+}
+docker exec "$container" sh -c 'ln -sfn "$1" /data/lumo-current.next && mv -Tf /data/lumo-current.next /data/lumo-current' sh "$target"

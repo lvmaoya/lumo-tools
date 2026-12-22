@@ -1,0 +1,16 @@
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#f5f5f1;color:#212e32;font:16px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+header,main{width:min(1120px,calc(100% - 48px));margin:auto}
+header{display:flex;align-items:center;gap:9px;height:78px;border-bottom:1px solid #cdd3cc}
+header strong{font-size:23px;letter-spacing:-1px}.brand{padding-left:8px;color:#52605b}
+.mark{background:#293e36;color:#f9e8a9;border-radius:8px;font:italic bold 23px/32px Georgia;text-align:center;width:32px}
+h1{font-size:clamp(38px,5vw,62px);letter-spacing:-.055em;margin:48px 0 30px}
+.catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:24px;padding-bottom:40px}
+.tool{color:inherit;text-decoration:none;background:#fff;border:1px solid #ccd1c9;border-radius:17px;overflow:hidden;box-shadow:0 4px 12px #21342c09}
+.tool:hover,.tool:focus-visible{border-color:#536f61;box-shadow:0 8px 24px #21342c17}.tool:focus-visible{outline:3px solid #325bb3;outline-offset:4px}
+.art{height:203px;position:relative;overflow:hidden;background-color:#d8e6db;background-image:linear-gradient(#afc9b66b 1px,transparent 1px),linear-gradient(90deg,#afc9b66b 1px,transparent 1px);background-size:22px 22px}
+.book{position:absolute;width:146px;height:161px;left:calc(50% - 83px);top:23px;transform:rotate(-11deg);background:#344f87;color:white;border-left:12px solid #243a68;border-radius:3px 9px 9px 3px;box-shadow:2px 4px #fbf7e4,4px 8px #99ad9d}
+.book span{display:block;font:600 18px serif;letter-spacing:.1em;margin:22px 14px;padding:8px 0;border-block:1px solid #94aacf;text-align:center}
+.book i{position:absolute;bottom:15px;left:22px;width:25px;height:31px;background:#edaa8a;border-radius:20px 20px 0 0}.book i+i{left:47px;background:#ebc45a;height:21px}.book i:last-child{left:72px;background:#8ebaa8;height:43px}
+.pencil{position:absolute;left:calc(50% + 85px);top:43px;width:11px;height:128px;background:linear-gradient(90deg,#d89533 40%,#f7cf70 40%);transform:rotate(17deg);border-top:12px solid #dc9c92;border-radius:3px}.pencil:after{content:"";position:absolute;top:100%;border:solid transparent;border-width:16px 5.5px 0;border-top-color:#6a513c}
+.info{padding:22px 24px}.info small{color:#526b5c}.info h2{margin:5px 0;font-size:27px}.info p{margin:0;color:#58635d}.open{display:flex;justify-content:space-between;align-items:center;margin-top:23px;border-top:1px solid #e3e7df;padding-top:13px;font-weight:600}.open b{font-size:21px}

@@ -16,7 +16,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: mkdir site && cp index.html style.css app.js site/
+      - run: tar -czf release.tgz -C site . && mv release.tgz site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
