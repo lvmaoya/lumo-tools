@@ -9,6 +9,55 @@ function line(...items) {
   row.append(...items);
   return row;
 }
+const trends = new Map();
+const svgNS = 'http://www.w3.org/2000/svg';
+function drawTrend(item) {
+  const trend = trends.get(item.dataset.code);
+  const date = cache.get(item.dataset.code)?.[30]?.slice(0,8);
+  if (!trend?.points || (date && trend.date !== date)) return;
+  const svg = document.createElementNS(svgNS,'svg');
+  svg.setAttribute('viewBox','0 0 180 30');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('aria-label','当日分时价格走势');
+  svg.setAttribute('role','img');
+  const curve = document.createElementNS(svgNS,'polyline');
+  curve.setAttribute('points',trend.points);
+  svg.append(curve);
+  item.querySelector('svg')?.remove();
+  item.querySelector('small').before(svg);
+}
+let running = 0;
+function fetchTrends() {
+  if (document.hidden) return;
+  for (const item of visible) {
+    if (running >= 4) break;
+    const id = item.dataset.code;
+    const trend = trends.get(id) || {};
+    if (trend.next > Date.now()) continue;
+    trend.next = Infinity;
+    trends.set(id,trend);
+    running++;
+    loadTrend(id,trend).then(()=>drawTrend(item)).catch(()=>{}).finally(()=>{
+      trend.next = Date.now()+60000;
+      running--;
+      fetchTrends();
+    });
+  }
+}
+async function loadTrend(id,trend) {
+  const response = await fetch('https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+id,{signal:AbortSignal.timeout(6500),referrerPolicy:'no-referrer'});
+  if (!response.ok) return;
+  const data = (await response.json()).data?.[id]?.data;
+  const prices = (data?.data || []).map(row=>Number(row.split(' ')[1])).filter(price=>Number.isFinite(price)&&price>0);
+  if(prices.length<2) return;
+  const low = Math.min(...prices), span = Math.max(...prices)-low;
+  trend.points = prices.map((price,i)=>{
+    const x = 1+178*i/(prices.length-1);
+    const y = span ? 27-24*(price-low)/span : 15;
+    return x.toFixed(1)+','+y.toFixed(1);
+  }).join(' ');
+  trend.date = data.date;
+}
 function card([id,name], item = document.createElement("article")) {
   const fields = cache.get(id);
   item.dataset.code = id;
@@ -16,10 +65,10 @@ function card([id,name], item = document.createElement("article")) {
   const pct = valid ? Number(fields[32]) : NaN;
   const time = fields?.[30] || '';
   item.className = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
-  item.replaceChildren(line(node('b',name),node('code',id.toUpperCase())),
+  item.replaceChildren(node('b',name),
     line(node('strong',valid ? fields[3] : '—'),node('em',Number.isFinite(pct) ? (pct>0?'+':'')+pct.toFixed(2)+'%' : '—')),
-    line(node('small','高 '+(valid ? fields[33] : '—')),node('small','低 '+(valid ? fields[34] : '—'))),
-    node('small',time.length===14 ? time.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '暂无报价'));
+    node('small',time.length===14 ? time.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '—'));
+  drawTrend(item);
   return item;
 }
 const grid = document.getElementById('grid');
@@ -32,6 +81,7 @@ function schedule(delay) {
 async function refresh() {
   if (loading || document.hidden) return;
   loading = true;
+  fetchTrends();
   const items = [...visible];
   try {
     for (let i = 0; i < items.length; i += 80) {
