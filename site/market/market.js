@@ -14,14 +14,17 @@ const svgNS = 'http://www.w3.org/2000/svg';
 function drawTrend(item) {
   const trend = trends.get(item.dataset.code);
   const date = cache.get(item.dataset.code)?.[30]?.slice(0,8);
-  if (!trend?.points || (date && trend.date !== date)) return;
+  const history = trend?.points && (!date || trend.date === date);
+  const samples = recentQuotes.get(item.dataset.code);
+  const points = history ? trend.points : samples && plot(samples.prices);
+  if (!points) return;
   const svg = document.createElementNS(svgNS,'svg');
   svg.setAttribute('viewBox','0 0 180 30');
   svg.setAttribute('preserveAspectRatio','none');
-  svg.setAttribute('aria-label','当日分时价格走势');
+  svg.setAttribute('aria-label',history ? '当日分时价格走势' : '本页已接收的报价走势');
   svg.setAttribute('role','img');
   const curve = document.createElementNS(svgNS,'polyline');
-  curve.setAttribute('points',trend.points);
+  curve.setAttribute('points',points);
   svg.append(curve);
   item.querySelector('svg')?.remove();
   item.querySelector('small').before(svg);
@@ -50,13 +53,31 @@ async function loadTrend(id,trend) {
   const data = (await response.json()).data?.[id]?.data;
   const prices = (data?.data || []).map(row=>Number(row.split(' ')[1])).filter(price=>Number.isFinite(price)&&price>0);
   if(prices.length<2) return;
+  trend.points = plot(prices);
+  trend.date = data.date;
+}
+const recentQuotes = new Map();
+function remember(id,fields) {
+  const timestamp = fields[30], price = Number(fields[3]);
+  if (!/^\d{14}$/.test(timestamp) || !(price>0)) return;
+  let series = recentQuotes.get(id);
+  if (!series || series.time.slice(0,8)!==timestamp.slice(0,8)) {
+    series = {time:'',prices:[]};
+    recentQuotes.set(id,series);
+  }
+  if (timestamp<=series.time) return;
+  series.time = timestamp;
+  series.prices.push(price);
+  if (series.prices.length>120) series.prices.shift();
+}
+function plot(prices) {
+  if (prices.length===1) return '1,15 1.1,15';
   const low = Math.min(...prices), span = Math.max(...prices)-low;
-  trend.points = prices.map((price,i)=>{
+  return prices.map((price,i)=>{
     const x = 1+178*i/(prices.length-1);
     const y = span ? 27-24*(price-low)/span : 15;
     return x.toFixed(1)+','+y.toFixed(1);
   }).join(' ');
-  trend.date = data.date;
 }
 function card([id,name], item = document.createElement("article")) {
   const fields = cache.get(id);
@@ -94,7 +115,10 @@ async function refresh() {
       const data = new TextDecoder('gbk').decode(await response.arrayBuffer());
       for (const match of data.matchAll(/v_([a-z]{2}\d{6})="([^"]*)"/g)) {
         const fields = match[2].split('~');
-        if (fields.length>34) cache.set(match[1],fields);
+        if (fields.length>34) {
+          cache.set(match[1],fields);
+          remember(match[1],fields);
+        }
       }
       for (const item of batch) card([item.dataset.code,item.querySelector('b').textContent],item);
     }
