@@ -102,9 +102,16 @@ function card([id,name], item = document.createElement("article")) {
   const pct = valid ? Number(fields[32]) : NaN;
   const time = fields?.[30] || '';
   item.className = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
+  let button = item.querySelector('button');
+  if (!button) {
+    button = node('button','↻');
+    button.type = 'button';
+    button.setAttribute('aria-label','刷新'+name);
+    button.title = '刷新'+name;
+  }
   item.replaceChildren(node('b',name),
     line(node('strong',valid ? fields[3] : '—'),node('em',Number.isFinite(pct) ? (pct>0?'+':'')+pct.toFixed(2)+'%' : '—')),
-    node('small',time.length===14 ? time.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '—'));
+    node('small',time.length===14 ? time.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '—'),button);
   drawTrend(item);
   return item;
 }
@@ -115,6 +122,26 @@ function schedule(delay) {
   clearTimeout(timer);
   if (!document.hidden) timer = setTimeout(refresh,delay);
 }
+async function updateQuotes(batch) {
+  const ids = batch.map(item => item.dataset.code);
+  const response = await fetch('https://qt.gtimg.cn/q='+ids.join(','), {
+    signal:AbortSignal.timeout(8000),cache:'no-store',referrerPolicy:'no-referrer'
+  });
+  if (!response.ok) throw Error();
+  const data = new TextDecoder('gbk').decode(await response.arrayBuffer());
+  let received = false;
+  for (const match of data.matchAll(/v_([a-z]{2}\d{6})="([^"]*)"/g)) {
+    const fields = match[2].split('~');
+    if (fields.length>34) {
+      received = true;
+      if (cache.get(match[1])?.[30] > fields[30]) continue;
+      cache.set(match[1],fields);
+      remember(match[1],fields);
+    }
+  }
+  for (const item of batch) card([item.dataset.code,item.querySelector('b').textContent],item);
+  if (!received) throw Error();
+}
 async function refresh() {
   if (loading || document.hidden) return;
   loading = true;
@@ -123,20 +150,7 @@ async function refresh() {
   try {
     for (let i = 0; i < items.length; i += 80) {
       const batch = items.slice(i,i+80);
-      const ids = batch.map(item => item.dataset.code);
-      const response = await fetch('https://qt.gtimg.cn/q='+ids.join(','), {
-        signal:AbortSignal.timeout(8000),cache:'no-store',referrerPolicy:'no-referrer'
-      });
-      if (!response.ok) throw Error();
-      const data = new TextDecoder('gbk').decode(await response.arrayBuffer());
-      for (const match of data.matchAll(/v_([a-z]{2}\d{6})="([^"]*)"/g)) {
-        const fields = match[2].split('~');
-        if (fields.length>34) {
-          cache.set(match[1],fields);
-          remember(match[1],fields);
-        }
-      }
-      for (const item of batch) card([item.dataset.code,item.querySelector('b').textContent],item);
+      await updateQuotes(batch);
     }
   } catch {
     // Keep the last quote and its original timestamp until the feed recovers.
@@ -145,6 +159,25 @@ async function refresh() {
     schedule([...visible].some(item=>!items.includes(item)) ? 50 : 5000);
   }
 }
+grid.addEventListener('click',async event=>{
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  const item = button.closest('article');
+  const id = item.dataset.code;
+  const trend = trends.get(id) || {};
+  trends.set(id,trend);
+  button.disabled = true;
+  button.textContent = '…';
+  try {
+    const [quote] = await Promise.allSettled([updateQuotes([item]),loadTrend(id,trend)]);
+    drawTrend(item);
+    button.textContent = quote.status==='fulfilled' ? '✓' : '!';
+    button.title = quote.status==='fulfilled' ? '报价已刷新' : '报价刷新失败，点击重试';
+  } finally {
+    button.disabled = false;
+    setTimeout(()=>{if (!button.disabled) button.textContent='↻';},1000);
+  }
+});
 const observer = new IntersectionObserver(entries=>{
   for(const entry of entries) {
     if(entry.isIntersecting) visible.add(entry.target);
