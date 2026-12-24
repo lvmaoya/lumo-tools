@@ -14,18 +14,23 @@ const svgNS = 'http://www.w3.org/2000/svg';
 function drawTrend(item) {
   const trend = trends.get(item.dataset.code);
   const date = cache.get(item.dataset.code)?.[30]?.slice(0,8);
-  const history = trend?.points && (!date || trend.date === date);
+  const history = trend?.minutes && (!date || trend.date === date);
   const samples = recentQuotes.get(item.dataset.code);
-  const points = history ? trend.points : samples && plot(samples.prices);
-  if (!points) return;
+  const minutes = new Map(history ? trend.minutes : []);
+  if (samples && samples.date === date) {
+    for (const [minute,price] of samples.minutes) minutes.set(minute,price);
+  }
+  if (!minutes.size) return;
   const svg = document.createElementNS(svgNS,'svg');
   svg.setAttribute('viewBox','0 0 180 30');
   svg.setAttribute('preserveAspectRatio','none');
   svg.setAttribute('aria-label',history ? '当日分时价格走势' : '本页已接收的报价走势');
   svg.setAttribute('role','img');
-  const curve = document.createElementNS(svgNS,'polyline');
-  curve.setAttribute('points',points);
-  svg.append(curve);
+  for (const points of plotDay(minutes)) {
+    const curve = document.createElementNS(svgNS,'polyline');
+    curve.setAttribute('points',points);
+    svg.append(curve);
+  }
   item.querySelector('svg')?.remove();
   item.querySelector('small').before(svg);
 }
@@ -51,33 +56,44 @@ async function loadTrend(id,trend) {
   const response = await fetch('https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+id,{signal:AbortSignal.timeout(6500),referrerPolicy:'no-referrer'});
   if (!response.ok) return;
   const data = (await response.json()).data?.[id]?.data;
-  const prices = (data?.data || []).map(row=>Number(row.split(' ')[1])).filter(price=>Number.isFinite(price)&&price>0);
-  if(prices.length<2) return;
-  trend.points = plot(prices);
-  trend.date = data.date;
+  const minutes = new Map();
+  for (const row of data?.data || []) {
+    const [hhmm,price] = row.split(' ');
+    recordMinute(minutes,hhmm,Number(price));
+  }
+  if (minutes.size) {
+    trend.minutes = minutes;
+    trend.date = data.date;
+  }
+}
+function recordMinute(minutes,hhmm,price) {
+  if (!/^\d{4}$/.test(hhmm) || !Number.isFinite(price) || price<=0) return;
+  const clock = Number(hhmm.slice(0,2))*60 + Number(hhmm.slice(2));
+  if (clock>=570 && clock<=690) minutes.set(clock-570,price);
+  if (clock>=780 && clock<=900) minutes.set(clock-660,price);
 }
 const recentQuotes = new Map();
 function remember(id,fields) {
-  const timestamp = fields[30], price = Number(fields[3]);
-  if (!/^\d{14}$/.test(timestamp) || !(price>0)) return;
-  let series = recentQuotes.get(id);
-  if (!series || series.time.slice(0,8)!==timestamp.slice(0,8)) {
-    series = {time:'',prices:[]};
-    recentQuotes.set(id,series);
-  }
-  if (timestamp<=series.time) return;
-  series.time = timestamp;
-  series.prices.push(price);
-  if (series.prices.length>120) series.prices.shift();
+  const stamp = fields[30];
+  if (!/^\d{14}$/.test(stamp)) return;
+  const date = stamp.slice(0,8);
+  if (recentQuotes.get(id)?.date !== date) recentQuotes.set(id,{date,minutes:new Map()});
+  recordMinute(recentQuotes.get(id).minutes,stamp.slice(8,12),Number(fields[3]));
 }
-function plot(prices) {
-  if (prices.length===1) return '1,15 1.1,15';
-  const low = Math.min(...prices), span = Math.max(...prices)-low;
-  return prices.map((price,i)=>{
-    const x = 1+178*i/(prices.length-1);
+function plotDay(minutes) {
+  const sorted = [...minutes].sort(([a],[b])=>a-b);
+  const values = sorted.map(([,price])=>price);
+  const low = Math.min(...values), span = Math.max(...values)-low;
+  const segments = [];
+  let previous = -2;
+  for (const [minute,price] of sorted) {
+    if (minute>previous+1) segments.push([]);
+    const x = 1+178*minute/240;
     const y = span ? 27-24*(price-low)/span : 15;
-    return x.toFixed(1)+','+y.toFixed(1);
-  }).join(' ');
+    segments.at(-1).push(x.toFixed(1)+','+y.toFixed(1));
+    previous = minute;
+  }
+  return segments.map(points=>points.length===1 ? points[0]+' '+points[0] : points.join(' '));
 }
 function card([id,name], item = document.createElement("article")) {
   const fields = cache.get(id);
