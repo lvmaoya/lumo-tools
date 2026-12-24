@@ -115,25 +115,29 @@ function schedule(delay) {
   clearTimeout(timer);
   if (!document.hidden) timer = setTimeout(refresh,delay);
 }
-async function updateQuotes(batch) {
-  const ids = batch.map(item => item.dataset.code);
+async function fetchQuotes(ids) {
   const response = await fetch('https://qt.gtimg.cn/q='+ids.join(','), {
     signal:AbortSignal.timeout(8000),cache:'no-store',referrerPolicy:'no-referrer'
   });
   if (!response.ok) throw Error();
   const data = new TextDecoder('gbk').decode(await response.arrayBuffer());
-  let received = false;
+  const received = new Map();
   for (const match of data.matchAll(/v_([a-z]{2}\d{6})="([^"]*)"/g)) {
     const fields = match[2].split('~');
     if (fields.length>34) {
-      received = true;
+      received.set(match[1],fields);
       if (cache.get(match[1])?.[30] > fields[30]) continue;
       cache.set(match[1],fields);
       remember(match[1],fields);
     }
   }
+  if (!received.size) throw Error();
+  return received;
+}
+async function updateQuotes(batch) {
+  await fetchQuotes(batch.map(item=>item.dataset.code));
   for (const item of batch) card([item.dataset.code,item.querySelector('b').textContent],item);
-  if (!received) throw Error();
+
 }
 async function refresh() {
   if (loading || document.hidden) return;
@@ -225,13 +229,7 @@ async function start(){
     const stocks = await response.json();
     const priority = new Map(['sh600519','sz300750','sh601318','sz000858','sh688981','sz002594','bj920001'].map((id,i)=>[id,i]));
     stocks.sort(([a],[b])=>(priority.get(a)??99)-(priority.get(b)??99)||a.slice(2).localeCompare(b.slice(2)));
-    const fragment = document.createDocumentFragment();
-    for(const stock of stocks){
-      const item = card(stock);
-      fragment.append(item);
-      observer.observe(item);
-    }
-    grid.append(fragment);
+    initFilters(stocks);
   } catch { setTimeout(start,5000); }
 }
 start();

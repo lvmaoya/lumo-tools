@@ -22,3 +22,8 @@ polyline{fill:none;stroke:currentColor;stroke-width:1.65;vector-effect:non-scali
 article{-webkit-touch-callout:none}
 .quote-menu{position:fixed;z-index:2;border:1px solid #465950;border-radius:7px;padding:9px 16px;background:#23332c;color:#f0f5ef;font:inherit;box-shadow:0 4px 14px #0005;cursor:pointer}
 .quote-menu:hover,.quote-menu:focus-visible{background:#304039}
+#filters{position:fixed;z-index:3;right:12px;bottom:12px;max-width:calc(100vw - 24px);color:#eff5f1}
+#filters summary{width:max-content;margin-left:auto;cursor:pointer;list-style:none;padding:8px 15px;background:#263a31;border:1px solid #597263;border-radius:18px;box-shadow:0 2px 10px #0005}
+#filters form{position:absolute;right:0;bottom:calc(100% + 6px);background:#1d2c25;border:1px solid #53695c;border-radius:12px;padding:16px;width:min(316px,calc(100vw - 24px));max-height:calc(100dvh - 66px);overflow:auto;box-shadow:0 8px 24px #0005}
+#filters label,#filters fieldset{display:block;margin:0 0 9px}#filters input,#filters select,#filters button{font:inherit;color:inherit;border:1px solid #52675a;background:#14211a;border-radius:5px;padding:6px 8px}
+#filters label>*{display:block;width:100%;margin-top:4px}#filters fieldset{border:0;padding:0}#filters legend{padding:0 0 4px}#filters fieldset input{width:48%}#filters fieldset input+input{margin-left:4%}#filters .actions{display:flex;justify-content:space-between}#filters button{cursor:pointer}#filters output{display:block;margin-top:8px;color:#bfd1c5}

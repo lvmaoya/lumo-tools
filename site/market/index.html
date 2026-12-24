@@ -1,2 +1,6 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A股看盘助手</title><link rel="stylesheet" href="market.css"><script defer src="market.js"></script></head>
-<body><main id="grid" aria-label="A股行情"></main></body></html>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A股看盘助手</title><link rel="stylesheet" href="market.css"><script defer src="filters.js"></script><script defer src="market.js"></script></head>
+<body><main id="grid" aria-label="A股行情"></main><details id="filters"><summary>筛选</summary>
+<form><label>名称或代码<input name="query" type="search"></label>
+<label>交易板块<select name="board"><option value="">全部</option><option value="sh60">沪市主板</option><option value="sz00">深市主板</option><option value="sh68">科创板</option><option value="sz30">创业板</option><option value="bj">北交所</option></select></label>
+<label>行业<select name="industry"><option value="">全部行业</option></select></label>
+<div id="ranges"></div><div class="actions"><button type="reset">重置</button><button>应用筛选</button></div><output aria-live="polite"></output></form></details></body></html>
