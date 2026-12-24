@@ -77,3 +77,8 @@ article{-webkit-touch-callout:none}
   #filters.open{transform:none}#filters form{transform:none}
   #filters:not(.open):not(.animating):has(#handle:active),#handle:hover:after,#handle:active:after,#dismiss:active,.actions button:active,.boards label:active span{transform:none}
 }
+#filters{border:0;background:rgba(28,31,37,.76);-webkit-backdrop-filter:blur(34px) saturate(145%);backdrop-filter:blur(34px) saturate(145%)}
+.lookup{margin-bottom:18px}
+.lookup input,#ranges input{border:0;background:rgba(255,255,255,.065);padding:10px 12px}
+.lookup input:hover,#ranges input:hover{background:rgba(255,255,255,.10)}
+.actions{border:0}

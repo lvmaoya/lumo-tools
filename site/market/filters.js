@@ -105,6 +105,15 @@ async function initFilters(stocks) {
     if(!form.inert && !panel.contains(event.target)) setOpen(false);
   });
   const metrics = [[3,'现价（元）'],[32,'涨跌幅（%）'],[38,'换手率（%）'],[43,'振幅（%）']];
+  const boards = {'沪市主板':'sh60','深市主板':'sz00','科创板':'sh68','创业板':'sz30','北交所':'bj'};
+  const orders = new Map();
+  for (const [field,title] of metrics) {
+    for (const [direction,label] of [[-1,'从高到低'],[1,'从低到高']]) {
+      const name = title.split('（')[0]+' · '+label;
+      orders.set(name,{field,direction});
+      document.querySelector('#order-options').append(new Option(name,name));
+    }
+  }
   for (const [field,title] of metrics) {
     const group = document.createElement('fieldset');
     group.append(node('legend',title));
@@ -152,30 +161,61 @@ async function initFilters(stocks) {
       }
       bounds.push([field,min ? Number(min) : -Infinity,max ? Number(max) : Infinity]);
     }
-    const industry=data.get('industry');
+    const industry=data.get('industry').trim(), board=data.get('board').trim();
+    const orderName=data.get('order').trim(), order=orders.get(orderName);
+    if ((board && !Object.hasOwn(boards,board)) ||
+        (industry && industry!=='未分类' && !Object.hasOwn(sectors,industry)) ||
+        (orderName && !order)) {
+      status.textContent='请从下拉选项中选择，或清空该项。';return;
+    }
+    const sortValues=new Map();
     const members=new Set(sectors[industry]);
     const query=data.get('query').trim().toLowerCase();
-    const candidates=stocks.filter(([id,name])=>id.startsWith(data.get('board')) &&
+    const candidates=stocks.filter(([id,name])=>id.startsWith(boards[board] || '') &&
       (id.includes(query)||name.toLowerCase().includes(query)) &&
       (!industry || (industry==='未分类' ? !classified.has(id) : members.has(id))));
     const results=[];
     let missing=0;
-    if (bounds.length) {
-      for (let i=0;i<candidates.length;i+=80) {
-        if (run!==revision) return;
-        status.textContent='正在筛选 '+i+' / '+candidates.length;
-        const batch=candidates.slice(i,i+80);
-        try {
-          const quotes=await fetchQuotes(batch.map(([id])=>id));
-          for (const stock of batch) {
-            const fields=quotes.get(stock[0]);
-            if (!fields || !(Number(fields[3])>0)) {missing++;continue;}
-            if (bounds.every(([f,min,max])=>fields[f]?.trim() && Number(fields[f])>=min && Number(fields[f])<=max)) results.push(stock);
+    if (bounds.length || order) {
+      const batches=[];
+      for (let i=0;i<candidates.length;i+=80) batches.push(candidates.slice(i,i+80));
+      const matched=Array(batches.length);
+      let next=0, done=0;
+      status.textContent='正在筛选 0 / '+candidates.length;
+      async function worker() {
+        while (next<batches.length && run===revision) {
+          const idx=next++, batch=batches[idx];
+          const ids=batch.map(([id])=>id);
+          let quotes;
+          for (let attempt=0;attempt<2 && !quotes;attempt++) {
+            try { quotes=await fetchQuotes(ids); } catch {}
           }
-        } catch { missing+=batch.length; }
+          if (run!==revision) return;
+          if (quotes) {
+            const hits=[];
+            for (const stock of batch) {
+              const fields=quotes.get(stock[0]);
+              if (!fields || !(Number(fields[3])>0)) {missing++;continue;}
+              if (order && fields[order.field]?.trim() && Number.isFinite(Number(fields[order.field])))
+                sortValues.set(stock[0],Number(fields[order.field]));
+              if (bounds.every(([f,min,max])=>fields[f]?.trim() && Number(fields[f])>=min && Number(fields[f])<=max)) hits.push(stock);
+            }
+            matched[idx]=hits;
+          } else missing+=batch.length;
+          done+=batch.length;
+          status.textContent='正在筛选 '+done+' / '+candidates.length;
+        }
       }
+      await Promise.all(Array.from({length:Math.min(6,batches.length)},worker));
+      if (run!==revision) return;
+      for (const hits of matched) if (hits) results.push(...hits);
     } else results.push(...candidates);
     if (run!==revision) return;
+    if (order) results.sort(([a],[b])=>{
+      if (!sortValues.has(a)) return sortValues.has(b) ? 1 : 0;
+      if (!sortValues.has(b)) return -1;
+      return order.direction*(sortValues.get(a)-sortValues.get(b));
+    });
     show(results);
     toggle.title='筛选结果 · '+results.length+' 只';
     status.textContent='匹配 '+results.length+' 只'+(missing?'，'+missing+' 只缺少报价':'')+(bounds.length?'。再次应用可按最新报价重筛。':'');
@@ -186,6 +226,6 @@ async function initFilters(stocks) {
     sectors=await response.json();
     classified=new Set(Object.values(sectors).flat());
     for (const industry of [...Object.keys(sectors).sort((a,b)=>a.localeCompare(b,'zh-CN')),'未分类'])
-      form.elements.industry.add(new Option(industry,industry));
+      document.querySelector('#industry-options').append(new Option(industry,industry));
   } catch {status.textContent='行业目录加载失败，其他条件仍可用。';}
 }
