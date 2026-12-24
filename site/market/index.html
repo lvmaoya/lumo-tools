@@ -1,6 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A股看盘助手</title><link rel="stylesheet" href="market.css"><script defer src="filters.js"></script><script defer src="market.js"></script></head>
-<body><main id="grid" aria-label="A股行情"></main><details id="filters"><summary>筛选</summary>
-<form><label>名称或代码<input name="query" type="search"></label>
-<label>交易板块<select name="board"><option value="">全部</option><option value="sh60">沪市主板</option><option value="sz00">深市主板</option><option value="sh68">科创板</option><option value="sz30">创业板</option><option value="bj">北交所</option></select></label>
-<label>行业<select name="industry"><option value="">全部行业</option></select></label>
-<div id="ranges"></div><div class="actions"><button type="reset">重置</button><button>应用筛选</button></div><output aria-live="polite"></output></form></details></body></html>
+<body><main id="grid" aria-label="A股行情"></main><section id="filters" aria-label="行情筛选">
+<button id="handle" type="button" aria-label="展开行情筛选" aria-expanded="false" aria-controls="filter-form" title="行情筛选"></button>
+<form id="filter-form" inert><header><h1>行情筛选</h1><button type="button" id="dismiss" aria-label="收起面板">×</button></header>
+<div class="lookup"><label>证券<input name="query" type="search" placeholder="名称或代码"></label><label>行业<select name="industry"><option value="">全部行业</option></select></label></div>
+<fieldset class="boards"><legend>交易板块</legend><div><label><input type="radio" name="board" value="" checked><span>全部</span></label><label><input type="radio" name="board" value="sh60" ><span>沪市主板</span></label><label><input type="radio" name="board" value="sz00" ><span>深市主板</span></label><label><input type="radio" name="board" value="sh68" ><span>科创板</span></label><label><input type="radio" name="board" value="sz30" ><span>创业板</span></label><label><input type="radio" name="board" value="bj" ><span>北交所</span></label></div></fieldset>
+<div id="ranges"></div><output aria-live="polite"></output><div class="actions"><button type="reset">重置条件</button><button type="submit">应用筛选</button></div></form></section></body></html>

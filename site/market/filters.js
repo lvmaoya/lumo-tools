@@ -2,7 +2,22 @@ async function initFilters(stocks) {
   const panel = document.querySelector('#filters');
   const form = panel.querySelector('form');
   const status = form.querySelector('output');
-  const toggle = panel.querySelector('summary');
+  const toggle = panel.querySelector('#handle');
+  function setOpen(open) {
+    panel.classList.toggle('open',open);
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.setAttribute('aria-label',open ? '收起行情筛选' : '展开行情筛选');
+    form.inert = !open;
+    if (!open) toggle.focus({preventScroll:true});
+  }
+  toggle.onclick = ()=>setOpen(form.inert);
+  panel.querySelector('#dismiss').onclick = ()=>setOpen(false);
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && !form.inert) setOpen(false);
+  });
+  document.addEventListener('pointerdown',event=>{
+    if(!form.inert && !panel.contains(event.target)) setOpen(false);
+  });
   const metrics = [[3,'现价（元）'],[32,'涨跌幅（%）'],[38,'换手率（%）'],[43,'振幅（%）']];
   for (const [field,title] of metrics) {
     const group = document.createElement('fieldset');
@@ -36,7 +51,7 @@ async function initFilters(stocks) {
     revision++;
     show(stocks);
     status.textContent='';
-    toggle.textContent='筛选';
+    toggle.title='行情筛选';
   };
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -76,7 +91,7 @@ async function initFilters(stocks) {
     } else results.push(...candidates);
     if (run!==revision) return;
     show(results);
-    toggle.textContent='筛选 · '+results.length;
+    toggle.title='筛选结果 · '+results.length+' 只';
     status.textContent='匹配 '+results.length+' 只'+(missing?'，'+missing+' 只缺少报价':'')+(bounds.length?'。再次应用可按最新报价重筛。':'');
   };
   try {
