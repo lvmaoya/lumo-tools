@@ -3,12 +3,98 @@ async function initFilters(stocks) {
   const form = panel.querySelector('form');
   const status = form.querySelector('output');
   const toggle = panel.querySelector('#handle');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const spring = {w:82,vw:0,h:23,vh:0,y:0,vy:0,open:false,raf:0,last:0,openH:23};
+  const physics = {
+    open:{w:[.36,.64],h:[.42,.58],y:[.40,.56]},
+    close:{w:[.28,.72],h:[.28,.82],y:[.34,.52]},
+  };
+  function stepAxis(pos,vel,target,[response,damping],dt) {
+    const omega = (2*Math.PI)/response;
+    vel += (omega*omega*(target-pos) - 2*damping*omega*vel)*dt;
+    return [pos+vel*dt,vel];
+  }
+  function clearSpringStyles() {
+    panel.classList.remove('animating');
+    panel.style.width = '';
+    panel.style.height = '';
+    panel.style.transform = '';
+    form.style.transform = '';
+  }
+  function targetBox(open) {
+    if (!open) return {w:82,h:23,y:0};
+    return {
+      w:Math.min(540,innerWidth-16),
+      h:Math.min(23+form.offsetHeight,innerHeight-24),
+      y:8,
+    };
+  }
+  function renderSpring() {
+    const w = Math.max(56,Math.min(spring.w,innerWidth-4));
+    const h = Math.max(18,Math.min(spring.h,innerHeight-8));
+    panel.style.width = w.toFixed(2)+'px';
+    panel.style.height = h.toFixed(2)+'px';
+    panel.style.transform = `translateY(${spring.y.toFixed(2)}px)`;
+    const span = Math.max(1,spring.openH-23);
+    const p = Math.max(0,(spring.h-23)/span);
+    const scale = p < 1 ? .94 + .06*p : 1 + Math.min(.04,(p-1)*.22);
+    const ty = p < 1 ? -6*(1-p) : Math.min(10,(spring.h-spring.openH)*.22);
+    form.style.transform = `translateY(${ty.toFixed(2)}px) scale(${scale.toFixed(4)})`;
+  }
+  function tick(now) {
+    const dt = Math.min(.05,Math.max(.001,(now-spring.last)/1000));
+    spring.last = now;
+    const target = targetBox(spring.open);
+    if (spring.open) spring.openH = target.h;
+    const cfg = spring.open ? physics.open : physics.close;
+    const steps = Math.min(12,Math.max(1,Math.ceil(dt*240)));
+    const sub = dt/steps;
+    for (let i=0;i<steps;i++) {
+      [spring.w,spring.vw] = stepAxis(spring.w,spring.vw,target.w,cfg.w,sub);
+      [spring.h,spring.vh] = stepAxis(spring.h,spring.vh,target.h,cfg.h,sub);
+      [spring.y,spring.vy] = stepAxis(spring.y,spring.vy,target.y,cfg.y,sub);
+    }
+    const settled =
+      Math.abs(spring.w-target.w)<.3 && Math.abs(spring.vw)<2 &&
+      Math.abs(spring.h-target.h)<.3 && Math.abs(spring.vh)<2 &&
+      Math.abs(spring.y-target.y)<.1 && Math.abs(spring.vy)<1;
+    if (settled) {
+      spring.raf = 0;
+      spring.w = target.w; spring.vw = 0;
+      spring.h = target.h; spring.vh = 0;
+      spring.y = target.y; spring.vy = 0;
+      clearSpringStyles();
+      return;
+    }
+    renderSpring();
+    spring.raf = requestAnimationFrame(tick);
+  }
   function setOpen(open) {
+    if (spring.open === open) return;
+    const startW = panel.offsetWidth, startH = panel.offsetHeight;
+    spring.open = open;
     panel.classList.toggle('open',open);
     toggle.setAttribute('aria-expanded',String(open));
     toggle.setAttribute('aria-label',open ? '收起行情筛选' : '展开行情筛选');
     form.inert = !open;
     if (!open) toggle.focus({preventScroll:true});
+    if (reducedMotion.matches) {
+      cancelAnimationFrame(spring.raf);
+      spring.raf = 0;
+      clearSpringStyles();
+      return;
+    }
+    if (!spring.raf) {
+      spring.w = open ? 82 : startW;
+      spring.h = open ? 23 : startH;
+      spring.y = open ? 0 : 8;
+      spring.vw = spring.vh = spring.vy = 0;
+      spring.openH = open ? targetBox(true).h : startH;
+      panel.classList.add('animating');
+      renderSpring();
+      spring.last = performance.now();
+      spring.raf = requestAnimationFrame(tick);
+    }
   }
   toggle.onclick = ()=>setOpen(form.inert);
   panel.querySelector('#dismiss').onclick = ()=>setOpen(false);
