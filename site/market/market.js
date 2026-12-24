@@ -102,16 +102,9 @@ function card([id,name], item = document.createElement("article")) {
   const pct = valid ? Number(fields[32]) : NaN;
   const time = fields?.[30] || '';
   item.className = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
-  let button = item.querySelector('button');
-  if (!button) {
-    button = node('button','↻');
-    button.type = 'button';
-    button.setAttribute('aria-label','刷新'+name);
-    button.title = '刷新'+name;
-  }
   item.replaceChildren(node('b',name),
     line(node('strong',valid ? fields[3] : '—'),node('em',Number.isFinite(pct) ? (pct>0?'+':'')+pct.toFixed(2)+'%' : '—')),
-    node('small',time.length===14 ? time.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '—'),button);
+    node('small',time.length===14 ? time.replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '—'));
   drawTrend(item);
   return item;
 }
@@ -159,25 +152,64 @@ async function refresh() {
     schedule([...visible].some(item=>!items.includes(item)) ? 50 : 5000);
   }
 }
-grid.addEventListener('click',async event=>{
-  const button = event.target.closest('button');
-  if (!button || button.disabled) return;
-  const item = button.closest('article');
+const menu = node('button','刷新此股票');
+menu.className = 'quote-menu';
+menu.hidden = true;
+document.body.append(menu);
+let selected;
+function openMenu(item,x,y) {
+  selected = item;
+  menu.hidden = false;
+  menu.textContent = item.dataset.busy ? '刷新中…' : '刷新此股票';
+  menu.disabled = Boolean(item.dataset.busy);
+  menu.style.left = Math.max(0,Math.min(x,innerWidth-menu.offsetWidth))+'px';
+  menu.style.top = Math.max(0,Math.min(y,innerHeight-menu.offsetHeight))+'px';
+  menu.focus({preventScroll:true});
+}
+function closeMenu() {
+  menu.hidden = true;
+  selected = null;
+}
+grid.addEventListener('contextmenu',event=>{
+  const item = event.target.closest('article');
+  if (!item) return;
+  event.preventDefault();
+  openMenu(item,event.clientX,event.clientY);
+});
+let hold;
+grid.addEventListener('pointerdown',event=>{
+  clearTimeout(hold);
+  const item = event.target.closest('article');
+  if (event.pointerType==='touch' && item)
+    hold = setTimeout(()=>openMenu(item,event.clientX,event.clientY),550);
+});
+for (const type of ['pointerup','pointercancel','pointermove'])
+  grid.addEventListener(type,()=>clearTimeout(hold));
+document.addEventListener('pointerdown',event=>{if(event.target!==menu) closeMenu();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape') closeMenu();});
+window.addEventListener('scroll',closeMenu,{passive:true});
+window.addEventListener('resize',closeMenu);
+menu.onclick = async ()=>{
+  const item = selected;
+  if (!item || item.dataset.busy) return;
   const id = item.dataset.code;
   const trend = trends.get(id) || {};
   trends.set(id,trend);
-  button.disabled = true;
-  button.textContent = '…';
+  item.dataset.busy = '1';
+  menu.disabled = true;
+  menu.textContent = '刷新中…';
   try {
     const [quote] = await Promise.allSettled([updateQuotes([item]),loadTrend(id,trend)]);
     drawTrend(item);
-    button.textContent = quote.status==='fulfilled' ? '✓' : '!';
-    button.title = quote.status==='fulfilled' ? '报价已刷新' : '报价刷新失败，点击重试';
+    if (selected===item) {
+      if (quote.status==='fulfilled') closeMenu();
+      else menu.textContent = '刷新失败，重试';
+    }
   } finally {
-    button.disabled = false;
-    setTimeout(()=>{if (!button.disabled) button.textContent='↻';},1000);
+    delete item.dataset.busy;
+    if (selected===item) menu.disabled = false;
   }
-});
+};
 const observer = new IntersectionObserver(entries=>{
   for(const entry of entries) {
     if(entry.isIntersecting) visible.add(entry.target);
