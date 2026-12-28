@@ -26,7 +26,7 @@ function drawTrend(item) {
   svg.setAttribute('preserveAspectRatio','none');
   svg.setAttribute('aria-label',history ? '当日分时价格走势' : '本页已接收的报价走势');
   svg.setAttribute('role','img');
-  for (const points of plotDay(minutes)) {
+  for (const points of plotDay(minutes,history ? trend.step || 1 : 1)) {
     const curve = document.createElementNS(svgNS,'polyline');
     curve.setAttribute('points',points);
     svg.append(curve);
@@ -34,11 +34,32 @@ function drawTrend(item) {
   item.querySelector('svg')?.remove();
   item.querySelector('small').before(svg);
 }
-let running = 0;
+let running = 0, jsonpSeq = 0;
+function jsonp(buildUrl,timeout=6500) {
+  return new Promise((resolve,reject)=>{
+    const name = '__lumo_cb_'+(++jsonpSeq);
+    const script = document.createElement('script');
+    let done = false;
+    const finish = (fn,val)=>{
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      delete window[name];
+      script.remove();
+      fn(val);
+    };
+    const timer = setTimeout(()=>finish(reject,Error('timeout')),timeout);
+    window[name] = data=>finish(resolve,data);
+    script.referrerPolicy = 'no-referrer';
+    script.onerror = ()=>finish(reject,Error('jsonp'));
+    script.src = buildUrl('window.'+name);
+    document.head.append(script);
+  });
+}
 function fetchTrends() {
   if (document.hidden) return;
   for (const item of visible) {
-    if (running >= 4) break;
+    if (running >= 6) break;
     const id = item.dataset.code;
     const trend = trends.get(id) || {};
     if (trend.next > Date.now()) continue;
@@ -53,17 +74,34 @@ function fetchTrends() {
   }
 }
 async function loadTrend(id,trend) {
-  const response = await fetch('https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+id,{signal:AbortSignal.timeout(6500),referrerPolicy:'no-referrer'});
-  if (!response.ok) return;
-  const data = (await response.json()).data?.[id]?.data;
+  try {
+    const response = await fetch('https://proxy.finance.qq.com/ifzqgtimg/appstock/app/minute/query?code='+id,{signal:AbortSignal.timeout(6500),referrerPolicy:'no-referrer'});
+    if (!response.ok) throw Error();
+    const data = (await response.json()).data?.[id]?.data;
+    const minutes = new Map();
+    for (const row of data?.data || []) {
+      const [hhmm,price] = row.split(' ');
+      recordMinute(minutes,hhmm,Number(price));
+    }
+    if (minutes.size) {
+      trend.minutes = minutes;
+      trend.date = data.date;
+      trend.step = 1;
+      return;
+    }
+  } catch {}
+  const rows = await jsonp(cb=>`https://quotes.sina.cn/cn/api/jsonp_v2.php/${cb}/CN_MarketDataService.getKLineData?symbol=${id}&scale=5&ma=no&datalen=48`);
+  if (!Array.isArray(rows) || !rows.length) return;
+  const date = rows.at(-1)?.day?.slice(0,10).replace(/-/g,'');
   const minutes = new Map();
-  for (const row of data?.data || []) {
-    const [hhmm,price] = row.split(' ');
-    recordMinute(minutes,hhmm,Number(price));
+  for (const row of rows) {
+    if (row.day?.slice(0,10).replace(/-/g,'') !== date) continue;
+    recordMinute(minutes,row.day.slice(11,16).replace(':',''),Number(row.close));
   }
   if (minutes.size) {
     trend.minutes = minutes;
-    trend.date = data.date;
+    trend.date = date;
+    trend.step = 5;
   }
 }
 function recordMinute(minutes,hhmm,price) {
@@ -80,14 +118,14 @@ function remember(id,fields) {
   if (recentQuotes.get(id)?.date !== date) recentQuotes.set(id,{date,minutes:new Map()});
   recordMinute(recentQuotes.get(id).minutes,stamp.slice(8,12),Number(fields[3]));
 }
-function plotDay(minutes) {
+function plotDay(minutes,maxGap=1) {
   const sorted = [...minutes].sort(([a],[b])=>a-b);
   const values = sorted.map(([,price])=>price);
   const low = Math.min(...values), span = Math.max(...values)-low;
   const segments = [];
-  let previous = -2;
+  let previous = -maxGap-1;
   for (const [minute,price] of sorted) {
-    if (minute>previous+1) segments.push([]);
+    if (minute>previous+maxGap) segments.push([]);
     const x = 1+178*minute/240;
     const y = span ? 27-24*(price-low)/span : 15;
     segments.at(-1).push(x.toFixed(1)+','+y.toFixed(1));
@@ -226,8 +264,8 @@ async function start(){
   try {
     const response = await fetch('stocks.json');
     if (!response.ok) throw Error();
-    const stocks = await response.json();
-    const priority = new Map(['sh600519','sz300750','sh601318','sz000858','sh688981','sz002594','bj920001'].map((id,i)=>[id,i]));
+    const stocks = (await response.json()).filter(([id])=>/^(sh60|sz00)/.test(id));
+    const priority = new Map(['sh600519','sh601318','sz000858','sz002594'].map((id,i)=>[id,i]));
     stocks.sort(([a],[b])=>(priority.get(a)??99)-(priority.get(b)??99)||a.slice(2).localeCompare(b.slice(2)));
     initFilters(stocks);
   } catch { setTimeout(start,5000); }

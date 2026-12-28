@@ -105,7 +105,7 @@ async function initFilters(stocks) {
     if(!form.inert && !panel.contains(event.target)) setOpen(false);
   });
   const metrics = [[3,'现价（元）'],[32,'涨跌幅（%）'],[38,'换手率（%）'],[43,'振幅（%）']];
-  const boards = {'沪市主板':'sh60','深市主板':'sz00','科创板':'sh68','创业板':'sz30','北交所':'bj'};
+  const boards = {'沪市主板':'sh60','深市主板':'sz00'};
   const orders = new Map();
   for (const [field,title] of metrics) {
     for (const [direction,label] of [[-1,'从高到低'],[1,'从低到高']]) {
