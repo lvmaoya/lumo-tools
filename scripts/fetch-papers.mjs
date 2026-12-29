@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,19 +61,70 @@ async function fetchJson(url, timeout = 12000) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchText(url, timeout = 15000, retries = 1) {
+async function fetchText(url, timeout = 35000, retries = 1) {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': UA },
-      signal: AbortSignal.timeout(timeout),
-    });
-    if (res.status === 429 && attempt < retries) {
-      await sleep(4000);
-      continue;
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(timeout),
+      });
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        await sleep(4500);
+        continue;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.text();
+    } catch (err) {
+      if (attempt < retries) {
+        await sleep(3000);
+        continue;
+      }
+      throw err;
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.text();
   }
+}
+
+function parseArxivRss(xml, sourceId, defaultTopic, limit) {
+  const blocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+  const out = [];
+  for (const block of blocks.slice(0, limit)) {
+    const pick = (tag) => {
+      const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`));
+      return m ? cleanText(m[1]) : '';
+    };
+    const link = pick('link');
+    const arxivId = cleanArxivId(link || pick('guid'));
+    const title = pick('title');
+    if (!title || !arxivId) continue;
+    const desc = pick('description').replace(/^arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*/i, '');
+    const pubRaw = pick('pubDate');
+    const published = pubRaw ? isoDate(new Date(pubRaw).toISOString()) : '';
+    const creator = pick('dc:creator');
+    const authors = creator ? creator.split(/,\s*/).map(cleanText).filter(Boolean).slice(0, 8) : [];
+    const cats = [...block.matchAll(/<category[^>]*>([^<]+)<\/category>/g)].map((m) => cleanText(m[1]));
+    const primaryCat = cats[0] || '';
+    const topics = new Set([defaultTopic]);
+    if (cats.some((c) => c.startsWith('q-fin.'))) topics.add('quant');
+    if (cats.some((c) => /^cs\.(AI|CL|LG|CV|MA)$/.test(c))) topics.add('ai');
+    if (defaultTopic === 'ai' && isQuantText(`${title} ${desc}`)) topics.add('quant');
+    out.push({
+      id: `arxiv:${arxivId}`,
+      arxivId,
+      doi: '',
+      title,
+      authors,
+      abstract: desc,
+      published,
+      topics: [...topics],
+      sources: [sourceId],
+      venue: primaryCat ? `arXiv ${primaryCat}` : 'arXiv',
+      upvotes: 0,
+      url: `https://arxiv.org/abs/${arxivId}`,
+      pdf: `https://arxiv.org/pdf/${arxivId}.pdf`,
+      github: '',
+    });
+  }
+  return out;
 }
 
 function parseArxivEntries(xml, sourceId, defaultTopic) {
@@ -159,22 +210,76 @@ async function fetchHuggingFace() {
   return out;
 }
 
+async function fetchArxivViaOpenAlex(subfieldId, sourceId, topic, venueLabel, limit) {
+  const select = 'id,title,publication_date,doi,primary_location,open_access,authorships,abstract_inverted_index';
+  const url = `https://api.openalex.org/works?filter=primary_location.source.id:S4306400194,topics.subfield.id:subfields/${subfieldId}&sort=publication_date:desc&per-page=${limit}&select=${select}`;
+  const data = await fetchJson(url, 15000);
+  const out = [];
+  for (const w of data.results || []) {
+    const title = cleanText(w.title || '');
+    const landing = w.primary_location?.landing_page_url || '';
+    const arxivId = cleanArxivId(landing.includes('arxiv.org') ? landing : (w.doi || '').replace(/^10\.48550\/arXiv\./i, ''));
+    if (!title || !arxivId) continue;
+    const abstract = reconstructAbstract(w.abstract_inverted_index);
+    const authors = (w.authorships || []).map((a) => cleanText(a.author?.display_name || '')).filter(Boolean).slice(0, 8);
+    const topics = [topic];
+    if (topic === 'ai' && isQuantText(`${title} ${abstract}`)) topics.push('quant');
+    out.push({
+      id: `arxiv:${arxivId}`,
+      arxivId,
+      doi: cleanDoi(w.doi || ''),
+      title,
+      authors,
+      abstract,
+      published: isoDate(w.publication_date),
+      topics,
+      sources: [sourceId],
+      venue: venueLabel,
+      upvotes: 0,
+      url: `https://arxiv.org/abs/${arxivId}`,
+      pdf: `https://arxiv.org/pdf/${arxivId}.pdf`,
+      github: '',
+    });
+  }
+  return out;
+}
+
 async function fetchArxivAI() {
-  const q = 'cat:cs.CL+OR+cat:cs.AI+OR+cat:cs.LG';
-  const xml = await fetchText(
-    `https://export.arxiv.org/api/query?search_query=${q}&sortBy=submittedDate&sortOrder=descending&max_results=60`,
-    18000,
-  );
-  return parseArxivEntries(xml, 'arxiv-ai', 'ai');
+  try {
+    const rss = await fetchText('https://rss.arxiv.org/rss/cs.CL+cs.AI+cs.LG', 12000, 0);
+    const items = parseArxivRss(rss, 'arxiv-ai', 'ai', 60);
+    if (items.length >= 10) return items;
+  } catch {}
+  try {
+    const q = 'cat:cs.CL+OR+cat:cs.AI+OR+cat:cs.LG';
+    const xml = await fetchText(
+      `https://export.arxiv.org/api/query?search_query=${q}&sortBy=submittedDate&sortOrder=descending&max_results=60`,
+      25000,
+      0,
+    );
+    const items = parseArxivEntries(xml, 'arxiv-ai', 'ai');
+    if (items.length) return items;
+  } catch {}
+  return fetchArxivViaOpenAlex('1702', 'arxiv-ai', 'ai', 'arXiv AI', 50);
 }
 
 async function fetchArxivQuant() {
-  const q = 'cat:q-fin.TR+OR+cat:q-fin.PM+OR+cat:q-fin.ST+OR+cat:q-fin.CP+OR+cat:q-fin.MF';
-  const xml = await fetchText(
-    `https://export.arxiv.org/api/query?search_query=${q}&sortBy=submittedDate&sortOrder=descending&max_results=50`,
-    18000,
-  );
-  return parseArxivEntries(xml, 'arxiv-quant', 'quant');
+  try {
+    const rss = await fetchText('https://rss.arxiv.org/rss/q-fin.TR+q-fin.PM+q-fin.ST+q-fin.CP+q-fin.MF', 12000, 0);
+    const items = parseArxivRss(rss, 'arxiv-quant', 'quant', 50);
+    if (items.length >= 5) return items;
+  } catch {}
+  try {
+    const q = 'cat:q-fin.TR+OR+cat:q-fin.PM+OR+cat:q-fin.ST+OR+cat:q-fin.CP+OR+cat:q-fin.MF';
+    const xml = await fetchText(
+      `https://export.arxiv.org/api/query?search_query=${q}&sortBy=submittedDate&sortOrder=descending&max_results=50`,
+      25000,
+      0,
+    );
+    const items = parseArxivEntries(xml, 'arxiv-quant', 'quant');
+    if (items.length) return items;
+  } catch {}
+  return fetchArxivViaOpenAlex('2003', 'arxiv-quant', 'quant', 'arXiv q-fin', 40);
 }
 
 function mapOpenAlexWork(work, topic) {
@@ -296,16 +401,29 @@ function mergePapers(allItems) {
 }
 
 async function main() {
+  let previousItems = [];
+  if (existsSync(OUTPUT)) {
+    try {
+      const prev = JSON.parse(readFileSync(OUTPUT, 'utf8'));
+      if (Array.isArray(prev.items)) previousItems = prev.items;
+    } catch {}
+  }
+
   // Run arXiv queries sequentially with a polite 3.5s gap to respect arXiv's rate limit,
   // while Hugging Face and OpenAlex run concurrently.
   const runJob = async (id, label, fn) => {
     try {
       const items = await fn();
+      if (!items.length) throw new Error('0 items returned');
       console.log(`[ok] ${id}: ${items.length} items`);
       return { meta: { id, label, ok: true, count: items.length }, items };
     } catch (err) {
-      console.warn(`[warn] ${id} failed: ${err?.message || err}`);
-      return { meta: { id, label, ok: false, count: 0 }, items: [] };
+      const carried = previousItems.filter((p) => Array.isArray(p.sources) && p.sources.includes(id));
+      console.warn(`[warn] ${id} failed (${err?.message || err}); carried over ${carried.length} previous items`);
+      return {
+        meta: { id, label, ok: carried.length > 0, count: carried.length, cached: carried.length > 0 },
+        items: carried,
+      };
     }
   };
 
