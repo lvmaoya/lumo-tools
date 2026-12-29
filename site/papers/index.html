@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f4ec">
+<title>前沿论文雷达 · AI 与量化金融</title>
+<link rel="stylesheet" href="papers.css">
+<script defer src="papers.js"></script>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div class="edition-bar">
+      <a class="back" href="../">← Lumo 工作台</a>
+      <span class="edition-meta" id="edition-meta">DAILY RESEARCH BRIEF · LOADING</span>
+    </div>
+    <div class="title-row">
+      <div>
+        <h1>前沿论文雷达</h1>
+        <p class="subtitle">AI / 大模型与量化金融 · 每日预印本及顶刊摘要简报</p>
+      </div>
+      <div class="source-strip" id="source-strip" aria-label="数据源状态"></div>
+    </div>
+  </header>
+
+  <section class="controls" aria-label="筛选与订阅">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="主题分区">
+      <button type="button" role="tab" data-tab="all" aria-selected="true">全部 <span class="cnt" data-count="all">0</span></button>
+      <button type="button" role="tab" data-tab="ai" aria-selected="false">AI · 大模型 <span class="cnt" data-count="ai">0</span></button>
+      <button type="button" role="tab" data-tab="quant" aria-selected="false">量化金融 <span class="cnt" data-count="quant">0</span></button>
+      <button type="button" role="tab" data-tab="subscribed" aria-selected="false">我的订阅 <span class="cnt" data-count="subscribed">0</span></button>
+      <button type="button" role="tab" data-tab="saved" aria-selected="false">收藏夹 <span class="cnt" data-count="saved">0</span></button>
+    </nav>
+
+    <div class="filter-bar">
+      <label class="search-wrap">
+        <span class="sr-only">搜索论文</span>
+        <input id="search" type="search" placeholder="搜索标题、作者、期刊或摘要关键词…">
+      </label>
+      <label class="select-wrap">
+        <span>来源</span>
+        <select id="source-filter">
+          <option value="all">全部来源</option>
+          <option value="hf">HF Daily</option>
+          <option value="arxiv-ai">arXiv AI</option>
+          <option value="arxiv-quant">arXiv 量化</option>
+          <option value="journal">顶刊精选</option>
+        </select>
+      </label>
+      <label class="select-wrap">
+        <span>排序</span>
+        <select id="sort-by">
+          <option value="date">最新发表</option>
+          <option value="upvotes">HF 热度</option>
+        </select>
+      </label>
+      <label class="toggle-read">
+        <input id="hide-read" type="checkbox">
+        <span>隐藏已读</span>
+      </label>
+    </div>
+
+    <div class="keywords-bar">
+      <span class="kw-label">订阅关键词</span>
+      <div class="kw-list" id="kw-list"></div>
+      <form class="kw-form" id="kw-form">
+        <input id="kw-input" type="text" maxlength="32" placeholder="+ 添加关键词" aria-label="添加订阅关键词">
+      </form>
+    </div>
+  </section>
+
+  <main>
+    <div class="list-meta">
+      <output id="status" aria-live="polite">正在加载论文简报…</output>
+      <button type="button" class="link-btn" id="clear-filters" hidden>清除筛选</button>
+    </div>
+    <ol class="paper-list" id="paper-list"></ol>
+    <div class="empty" id="empty" hidden>
+      <p>当前条件下暂无匹配论文。</p>
+      <button type="button" class="paper-btn" id="empty-reset">显示全部论文</button>
+    </div>
+  </main>
+
+  <footer class="colophon">
+    <span>数据源：Hugging Face Daily Papers · arXiv (cs.CL/AI/LG, q-fin.*) · OpenAlex 顶刊</span>
+    <span>收藏、已读与关键词订阅仅保存在当前浏览器本地</span>
+  </footer>
+</div>
+</body>
+</html>
