@@ -147,6 +147,31 @@ function card([id,name], item = document.createElement("article")) {
   return item;
 }
 const grid = document.getElementById('grid');
+const indexEls = [...document.querySelectorAll('#indices .idx')];
+const indexIds = indexEls.map(el=>el.dataset.code);
+for (const el of indexEls) {
+  el.onclick = ()=>{
+    const fields = cache.get(el.dataset.code);
+    const pct = fields && Number(fields[3]) > 0 ? Number(fields[32]) : NaN;
+    window.openMarketChart?.({kind:'index',code:el.dataset.code,name:el.dataset.name,pct});
+  };
+}
+function renderIndices() {
+  for (const el of indexEls) {
+    const fields = cache.get(el.dataset.code);
+    const valid = fields && Number(fields[3]) > 0;
+    const pct = valid ? Number(fields[32]) : NaN;
+    const delta = valid ? Number(fields[31]) : NaN;
+    el.className = 'idx' + (pct > 0 ? ' up' : pct < 0 ? ' down' : '');
+    el.querySelector('strong').textContent = valid ? fields[3] : '—';
+    el.querySelector('em').textContent = Number.isFinite(pct) ? (pct>0?'+':'')+pct.toFixed(2)+'%' : '—';
+    if (valid) {
+      const time = fields[30]?.length===14 ? fields[30].replace(/^(....)(..)(..)(..)(..)(..)$/, '$1-$2-$3 $4:$5:$6') : '';
+      const pts = Number.isFinite(delta) ? (delta>0?'+':'')+delta.toFixed(2) : '';
+      el.title = `${fields[1] || el.querySelector('span').textContent} ${fields[3]} (${pts}) ${time}`.trim();
+    }
+  }
+}
 const visible = new Set();
 let timer, loading = false;
 function schedule(delay) {
@@ -183,9 +208,17 @@ async function refresh() {
   fetchTrends();
   const items = [...visible];
   try {
-    for (let i = 0; i < items.length; i += 80) {
-      const batch = items.slice(i,i+80);
-      await updateQuotes(batch);
+    if (!items.length && indexIds.length) {
+      await fetchQuotes(indexIds);
+      renderIndices();
+    } else {
+      for (let i = 0; i < items.length; i += 80) {
+        const batch = items.slice(i,i+80);
+        const ids = i === 0 ? [...indexIds,...batch.map(item=>item.dataset.code)] : batch.map(item=>item.dataset.code);
+        await fetchQuotes(ids);
+        if (i === 0) renderIndices();
+        for (const item of batch) card([item.dataset.code,item.querySelector('b').textContent],item);
+      }
     }
   } catch {
     // Keep the last quote and its original timestamp until the feed recovers.
@@ -194,19 +227,24 @@ async function refresh() {
     schedule([...visible].some(item=>!items.includes(item)) ? 50 : 5000);
   }
 }
-const menu = node('button','刷新此股票');
+const menu = document.createElement('div');
 menu.className = 'quote-menu';
 menu.hidden = true;
+const menuChartBtn = node('button','查看分时 / K线');
+menuChartBtn.type = 'button';
+const menuRefreshBtn = node('button','刷新此股票');
+menuRefreshBtn.type = 'button';
+menu.append(menuChartBtn,menuRefreshBtn);
 document.body.append(menu);
 let selected;
 function openMenu(item,x,y) {
   selected = item;
   menu.hidden = false;
-  menu.textContent = item.dataset.busy ? '刷新中…' : '刷新此股票';
-  menu.disabled = Boolean(item.dataset.busy);
+  menuRefreshBtn.textContent = item.dataset.busy ? '刷新中…' : '刷新此股票';
+  menuRefreshBtn.disabled = Boolean(item.dataset.busy);
   menu.style.left = Math.max(0,Math.min(x,innerWidth-menu.offsetWidth))+'px';
   menu.style.top = Math.max(0,Math.min(y,innerHeight-menu.offsetHeight))+'px';
-  menu.focus({preventScroll:true});
+  menuChartBtn.focus({preventScroll:true});
 }
 function closeMenu() {
   menu.hidden = true;
@@ -227,29 +265,39 @@ grid.addEventListener('pointerdown',event=>{
 });
 for (const type of ['pointerup','pointercancel','pointermove'])
   grid.addEventListener(type,()=>clearTimeout(hold));
-document.addEventListener('pointerdown',event=>{if(event.target!==menu) closeMenu();});
+document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target)) closeMenu();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape') closeMenu();});
 window.addEventListener('scroll',closeMenu,{passive:true});
 window.addEventListener('resize',closeMenu);
-menu.onclick = async ()=>{
+menuChartBtn.onclick = ()=>{
+  const item = selected;
+  if (!item) return;
+  const id = item.dataset.code;
+  const name = item.querySelector('b')?.textContent || id;
+  const fields = cache.get(id);
+  const pct = fields && Number(fields[3]) > 0 ? Number(fields[32]) : NaN;
+  closeMenu();
+  window.openMarketChart?.({kind:'stock',code:id,name,pct});
+};
+menuRefreshBtn.onclick = async ()=>{
   const item = selected;
   if (!item || item.dataset.busy) return;
   const id = item.dataset.code;
   const trend = trends.get(id) || {};
   trends.set(id,trend);
   item.dataset.busy = '1';
-  menu.disabled = true;
-  menu.textContent = '刷新中…';
+  menuRefreshBtn.disabled = true;
+  menuRefreshBtn.textContent = '刷新中…';
   try {
     const [quote] = await Promise.allSettled([updateQuotes([item]),loadTrend(id,trend)]);
     drawTrend(item);
     if (selected===item) {
       if (quote.status==='fulfilled') closeMenu();
-      else menu.textContent = '刷新失败，重试';
+      else menuRefreshBtn.textContent = '刷新失败，重试';
     }
   } finally {
     delete item.dataset.busy;
-    if (selected===item) menu.disabled = false;
+    if (selected===item) menuRefreshBtn.disabled = false;
   }
 };
 const observer = new IntersectionObserver(entries=>{
